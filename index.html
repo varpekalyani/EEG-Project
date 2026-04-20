@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>EEG Brainwave Visualization</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: #f4f6fa; color: #222; min-height: 100vh; }
+    header { background: #fff; border-bottom: 1px solid #e0e4ee; padding: 18px 32px; display: flex; align-items: center; gap: 14px; }
+    header h1 { font-size: 20px; font-weight: 600; color: #1a2340; }
+    header p  { font-size: 13px; color: #666; margin-top: 2px; }
+    .badge { background: #eaf3ff; color: #2563eb; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; }
+    .main { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+    .metrics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 24px; }
+    .metric-card { background: #fff; border-radius: 10px; border: 1px solid #e5e9f0; padding: 14px 16px; }
+    .metric-label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+    .metric-val { font-size: 22px; font-weight: 700; }
+    .metric-sub { font-size: 11px; color: #aaa; margin-top: 2px; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 20px; }
+    .tab { padding: 8px 18px; border: 1px solid #dde1ea; border-radius: 8px; font-size: 13px; cursor: pointer; background: #fff; color: #555; transition: all .15s; }
+    .tab.active { background: #2563eb; color: #fff; border-color: #2563eb; font-weight: 600; }
+    .tab:hover:not(.active) { background: #f0f4ff; border-color: #b0bde8; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .chart-card { background: #fff; border: 1px solid #e5e9f0; border-radius: 12px; padding: 20px 20px 16px; margin-bottom: 20px; }
+    .chart-card h3 { font-size: 14px; font-weight: 600; color: #1a2340; margin-bottom: 12px; }
+    .controls { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .controls label { font-size: 13px; color: #555; }
+    .controls select { font-size: 13px; padding: 5px 10px; border: 1px solid #dde1ea; border-radius: 6px; background: #fff; cursor: pointer; }
+    .legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; font-size: 12px; color: #555; }
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+    .legend-sq { width: 11px; height: 11px; border-radius: 3px; flex-shrink: 0; }
+    canvas { display: block; }
+    .interp-section h2 { font-size: 16px; font-weight: 600; color: #1a2340; margin-bottom: 14px; }
+    .interp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+    .interp-card { background: #fff; border: 1px solid #e5e9f0; border-radius: 12px; padding: 16px; }
+    .wave-header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .wave-dot { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; }
+    .wave-name { font-size: 14px; font-weight: 600; color: #1a2340; }
+    .wave-range { font-size: 11px; color: #aaa; margin-bottom: 8px; }
+    .wave-desc { font-size: 12px; color: #555; line-height: 1.55; }
+    .wave-state { font-size: 11px; color: #888; margin-top: 7px; }
+    .wave-state span { font-weight: 600; color: #444; }
+    .bar-bg { height: 6px; background: #f0f2f8; border-radius: 4px; margin-top: 10px; }
+    .bar-fill { height: 6px; border-radius: 4px; transition: width .4s; }
+    footer { text-align: center; padding: 20px; font-size: 12px; color: #aaa; border-top: 1px solid #eee; margin-top: 20px; }
+    @media (max-width: 700px) {
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      header { padding: 14px 16px; }
+      .main { padding: 16px 10px 40px; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>EEG Brainwave Visualization</h1>
+    <p>Task 2 — Internship Project &nbsp;|&nbsp; Domain-wise Real Projects</p>
+  </div>
+  <span class="badge">Live Simulation</span>
+</header>
+
+<div class="main">
+  <!-- Metrics -->
+  <div class="metrics" id="metrics"></div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('time',this)">Time Domain</button>
+    <button class="tab" onclick="switchTab('freq',this)">Frequency Spectrum</button>
+    <button class="tab" onclick="switchTab('power',this)">Band Power</button>
+  </div>
+
+  <!-- Time Domain Panel -->
+  <div class="panel active" id="panel-time">
+    <div class="chart-card">
+      <h3>EEG Brainwave Signals — Time Domain</h3>
+      <div class="controls">
+        <label>Channel:</label>
+        <select id="chanSel" onchange="drawTime()">
+          <option value="all">All channels</option>
+          <option value="0">Delta (0.5–4 Hz)</option>
+          <option value="1">Theta (4–8 Hz)</option>
+          <option value="2">Alpha (8–13 Hz)</option>
+          <option value="3">Beta (13–30 Hz)</option>
+          <option value="4">Gamma (30–100 Hz)</option>
+        </select>
+        <label>Window:</label>
+        <select id="winSel" onchange="drawTime()">
+          <option value="2">2s</option>
+          <option value="5" selected>5s</option>
+          <option value="10">10s</option>
+        </select>
+      </div>
+      <div class="legend" id="timeLegend"></div>
+      <div style="position:relative;width:100%;height:300px;">
+        <canvas id="timeChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Frequency Spectrum Panel -->
+  <div class="panel" id="panel-freq">
+    <div class="chart-card">
+      <h3>Power Spectral Density (PSD)</h3>
+      <div class="legend" id="freqLegend"></div>
+      <div style="position:relative;width:100%;height:300px;">
+        <canvas id="freqChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Band Power Panel -->
+  <div class="panel" id="panel-power">
+    <div class="chart-card">
+      <h3>Band Power Comparison</h3>
+      <div style="position:relative;width:100%;height:300px;">
+        <canvas id="powerChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interpretation -->
+  <div class="interp-section">
+    <h2>Brainwave Interpretation</h2>
+    <div class="interp-grid" id="interpGrid"></div>
+  </div>
+</div>
+
+<footer>EEG Brainwave Visualization — Task 2 &nbsp;|&nbsp; Internship Project</footer>
+
+<script>
+const WAVES = [
+  { name:'Delta', range:'0.5–4 Hz',  freq:2,  amp:80, color:'#2563eb', desc:'Deep sleep, healing & unconscious processing. Normally high in infants; elevated levels in waking adults may indicate brain injury.', state:'Deep sleep / healing', pct:72 },
+  { name:'Theta', range:'4–8 Hz',   freq:6,  amp:55, color:'#7c3aed', desc:'Drowsiness, light meditation and REM sleep. Linked to creativity, emotional memory, and learning consolidation.', state:'Drowsy / meditative', pct:48 },
+  { name:'Alpha', range:'8–13 Hz',  freq:10, amp:40, color:'#059669', desc:'Relaxed wakefulness and calm focus. Dominant when eyes are closed; suppressed by active mental effort.', state:'Relaxed / awake', pct:85 },
+  { name:'Beta',  range:'13–30 Hz', freq:20, amp:25, color:'#dc2626', desc:'Active thinking, problem solving and focused attention. Elevated beta may indicate stress, anxiety, or high cognitive load.', state:'Active / focused', pct:63 },
+  { name:'Gamma', range:'30–100 Hz',freq:45, amp:15, color:'#d97706', desc:'High-level cognitive processing, consciousness and sensory integration. Associated with peak mental performance and insight.', state:'Cognitive peak', pct:41 },
+];
+
+const SR = 256, DUR = 10;
+const T = Array.from({length: SR*DUR}, (_,i) => i/SR);
+
+function genSignal(freq, amp, noise=0.3) {
+  return T.map(t => amp * Math.sin(2*Math.PI*freq*t + Math.random()*0.1) + (Math.random()-0.5)*amp*noise);
+}
+const signals = WAVES.map(w => genSignal(w.freq, w.amp));
+
+// Metrics
+document.getElementById('metrics').innerHTML = WAVES.map(w => `
+  <div class="metric-card">
+    <div class="metric-label">${w.name}</div>
+    <div class="metric-val" style="color:${w.color}">${w.pct}%</div>
+    <div class="metric-sub">${w.range}</div>
+  </div>`).join('');
+
+// Interpretation
+document.getElementById('interpGrid').innerHTML = WAVES.map(w => `
+  <div class="interp-card">
+    <div class="wave-header"><span class="wave-dot" style="background:${w.color}"></span><span class="wave-name">${w.name}</span></div>
+    <div class="wave-range">${w.range}</div>
+    <div class="wave-desc">${w.desc}</div>
+    <div class="wave-state">State: <span>${w.state}</span></div>
+    <div class="bar-bg"><div class="bar-fill" style="width:${w.pct}%;background:${w.color}"></div></div>
+  </div>`).join('');
+
+// Legends
+document.getElementById('timeLegend').innerHTML = WAVES.map(w => `
+  <span class="legend-item"><span class="legend-sq" style="background:${w.color}"></span>${w.name}</span>`).join('');
+document.getElementById('freqLegend').innerHTML = WAVES.map(w => `
+  <span class="legend-item"><span class="legend-sq" style="background:${w.color}"></span>${w.name} ${w.range}</span>`).join('');
+
+let tChart, fChart, pChart;
+
+function drawTime() {
+  const chan = document.getElementById('chanSel').value;
+  const win  = parseInt(document.getElementById('winSel').value);
+  const pts  = win * SR;
+  const labels = T.slice(0,pts).map(t=>t.toFixed(2));
+  let datasets;
+  if (chan === 'all') {
+    datasets = WAVES.map((w,i)=>({
+      label:w.name, data:signals[i].slice(0,pts),
+      borderColor:w.color, borderWidth:1.2, pointRadius:0, tension:0.3
+    }));
+  } else {
+    const i = parseInt(chan);
+    datasets = [{ label:WAVES[i].name, data:signals[i].slice(0,pts), borderColor:WAVES[i].color, borderWidth:1.5, pointRadius:0, tension:0.3 }];
+  }
+  if (tChart) tChart.destroy();
+  tChart = new Chart(document.getElementById('timeChart'), {
+    type:'line', data:{ labels, datasets },
+    options:{ responsive:true, maintainAspectRatio:false, animation:false,
+      plugins:{ legend:{display:false} },
+      scales:{
+        x:{ ticks:{maxTicksLimit:10,color:'#888'}, grid:{color:'rgba(0,0,0,0.05)'}, title:{display:true,text:'Time (s)',color:'#888',font:{size:11}} },
+        y:{ ticks:{color:'#888'}, grid:{color:'rgba(0,0,0,0.05)'}, title:{display:true,text:'Amplitude (μV)',color:'#888',font:{size:11}} }
+      }
+    }
+  });
+}
+
+function drawFreq() {
+  const freqs = Array.from({length:60},(_,i)=>i+1);
+  const datasets = WAVES.map(w => {
+    const data = freqs.map(f => {
+      const d = Math.abs(f - w.freq);
+      return +(w.amp * Math.exp(-d*d/8) + Math.random()*2).toFixed(2);
+    });
+    return { label:w.name, data, borderColor:w.color, borderWidth:1.5, pointRadius:0, tension:0.4, fill:false };
+  });
+  if (fChart) fChart.destroy();
+  fChart = new Chart(document.getElementById('freqChart'), {
+    type:'line', data:{ labels:freqs.map(f=>f+'Hz'), datasets },
+    options:{ responsive:true, maintainAspectRatio:false, animation:false,
+      plugins:{ legend:{display:false} },
+      scales:{
+        x:{ ticks:{maxTicksLimit:15,color:'#888'}, grid:{color:'rgba(0,0,0,0.05)'}, title:{display:true,text:'Frequency (Hz)',color:'#888',font:{size:11}} },
+        y:{ ticks:{color:'#888'}, grid:{color:'rgba(0,0,0,0.05)'}, title:{display:true,text:'Power (μV²/Hz)',color:'#888',font:{size:11}} }
+      }
+    }
+  });
+}
+
+function drawPower() {
+  if (pChart) pChart.destroy();
+  pChart = new Chart(document.getElementById('powerChart'), {
+    type:'bar',
+    data:{
+      labels: WAVES.map(w=>w.name),
+      datasets:[{ label:'Band Power (%)', data:WAVES.map(w=>w.pct),
+        backgroundColor:WAVES.map(w=>w.color+'cc'), borderColor:WAVES.map(w=>w.color), borderWidth:1.5 }]
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false} },
+      scales:{
+        x:{ ticks:{color:'#888'}, grid:{display:false} },
+        y:{ max:100, ticks:{color:'#888'}, grid:{color:'rgba(0,0,0,0.05)'}, title:{display:true,text:'Power (%)',color:'#888',font:{size:11}} }
+      }
+    }
+  });
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  btn.classList.add('active');
+  if (name==='freq' && !fChart) drawFreq();
+  if (name==='power' && !pChart) drawPower();
+}
+
+drawTime();
+</script>
+</body>
+</html>
